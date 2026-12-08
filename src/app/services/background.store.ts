@@ -104,21 +104,34 @@ export class BackgroundStore {
   private readonly _builtIn = signal<BuiltInId>(this.initialBuiltIn());
   /** The built-in wallpaper used whenever no upload is active. */
   readonly builtIn = this._builtIn.asReadonly();
-  /** What the page shows: the chosen built-in, or 'upload' while one of the user's files is active. */
-  readonly shown = computed<BuiltInId | 'upload'>(() => (this._active() ? 'upload' : this._builtIn()));
+  /** False until load() settles: the uploads are not known yet, so the snapshot decides what shows. */
+  private readonly _loaded = signal(false);
+  private readonly bootShown = readSnapshot()?.wallpaper;
+  /**
+   * What the page shows: the chosen built-in, or 'upload' while one of the user's files is active. Before load,
+   * a snapshot of 'upload' keeps 'upload' so the built-in never flashes in front of the image or video.
+   */
+  readonly shown = computed<BuiltInId | 'upload'>(() => {
+    if (this._active() || (!this._loaded() && this.bootShown === 'upload')) return 'upload';
+    return this._builtIn();
+  });
 
   private readonly _motion = signal<boolean>(readSnapshot()?.motion ?? true);
   /** Whether the built-in wallpaper drifts (off also under the OS reduced-motion setting, in CSS). */
   readonly motion = this._motion.asReadonly();
 
   async load(): Promise<void> {
-    await this.importLegacyOnce();
-    const stored = (await this.storage.getMany([WALLPAPER_KEY]))[WALLPAPER_KEY];
-    const choice = stored && typeof stored === 'object' ? (stored as { builtIn?: unknown; motion?: unknown }) : {};
-    this._builtIn.set(isBuiltIn(choice.builtIn) ? choice.builtIn : DEFAULT_WALLPAPER);
-    this._motion.set(choice.motion !== false);
-    this.records = await readAllRecords();
-    this.publish();
+    try {
+      await this.importLegacyOnce();
+      const stored = (await this.storage.getMany([WALLPAPER_KEY]))[WALLPAPER_KEY];
+      const choice = stored && typeof stored === 'object' ? (stored as { builtIn?: unknown; motion?: unknown }) : {};
+      this._builtIn.set(isBuiltIn(choice.builtIn) ? choice.builtIn : DEFAULT_WALLPAPER);
+      this._motion.set(choice.motion !== false);
+      this.records = await readAllRecords();
+      this.publish();
+    } finally {
+      this._loaded.set(true);
+    }
   }
 
   async add(file: File): Promise<void> {
@@ -193,6 +206,7 @@ export class BackgroundStore {
   }
 
   private publish(): void {
+    this._loaded.set(true);
     this._list.set(this.records.map(meta));
     const active = this.records.find((r) => r.isActive);
     const previous = this._active();
