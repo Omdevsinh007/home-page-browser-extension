@@ -22,7 +22,7 @@ jobs:
       - run: npm test -- --watch=false
       - run: npm run check:styles
       - run: npm run build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/browser
@@ -52,7 +52,7 @@ jobs:
           else
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         if: steps.version.outputs.new == 'true'
         with:
           name: dist
