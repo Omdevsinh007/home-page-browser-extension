@@ -164,6 +164,15 @@ describe('BackgroundStore', () => {
     expect(store.builtIn()).toBe('dusk');
   });
 
+  it('keeps showing the upload while it loads when the snapshot says upload', async () => {
+    writeSnapshot({ wallpaper: 'upload' });
+    const { store } = setup();
+    expect(store.shown()).toBe('upload');
+    await store.load();
+    expect(store.shown()).toBe('lagoon');
+    expect(readSnapshot()?.wallpaper).toBe('lagoon');
+  });
+
   it('motion is on by default and can be turned off and saved', async () => {
     const { store, fake } = setup({ [WALLPAPER_KEY]: { builtIn: 'dusk' } });
     await store.load();
